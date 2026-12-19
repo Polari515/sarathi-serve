@@ -127,6 +127,10 @@ class DeadlineScheduler(BaseScheduler):
             # Under memory constrained conditions, range goes from 128 to 512
             token_search_space = LOW_MEMORY_TOKEN_SEARCH_SPACE
         
+        # Experiment: raise the minimum total-token candidate without changing the predictor.
+        floor = int(os.environ.get("QOSERVE_DYNAMIC_FLOOR", "128"))
+        token_search_space = [n for n in token_search_space if n >= floor] or token_search_space[-1:]
+
         # Binary search through the predefined token space
         best_total_tokens = token_search_space[0]
         best_total_tokens_pred_time = self._predict_batch_time(
