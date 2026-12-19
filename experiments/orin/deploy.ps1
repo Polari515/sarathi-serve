@@ -21,7 +21,7 @@ $transferDir = Join-Path (Split-Path $repo -Parent) '部署临时/QoServe_ORIN/t
 New-Item -ItemType Directory -Force -Path $transferDir | Out-Null
 $archive = Join-Path $transferDir "$Name-$commit.tar"
 if (Test-Path -LiteralPath $archive) { throw "Archive already exists: $archive" }
-git -C $repo archive --format=tar "--output=$archive" $commit
+git -c core.autocrlf=false -C $repo archive --format=tar "--output=$archive" $commit
 if ($LASTEXITCODE -ne 0) { throw 'Failed to archive the commit.' }
 $sha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $archive).Hash.ToLowerInvariant()
 $remote = "ctl/QoServe_ORIN/deployments/$Name"
