@@ -66,6 +66,8 @@ class Sequence:
         self.last_slack = 1e9
         self.priority = 1
         self.drop = 0
+        self.relegated_at = None
+        self.relegation_protected = False
 
         NUM_TIERS = len(TIER_DEADLINES)
 
@@ -96,6 +98,12 @@ class Sequence:
         other_remaining_tokens = other.get_prompt_len() - other.get_num_prompt_tokens_processed()
         if self.scheduler_type == 'srpf':
             return self_remaining_tokens < other_remaining_tokens
+        if self.relegation_protected != other.relegation_protected:
+            return self.relegation_protected
+        if self.relegation_protected:
+            return (self.relegated_at, self.arrival_time) < (
+                other.relegated_at, other.arrival_time
+            )
         if self.drop != other.drop:
             return self.drop < other.drop
     

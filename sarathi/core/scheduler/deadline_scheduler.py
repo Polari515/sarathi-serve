@@ -55,6 +55,12 @@ class DeadlineScheduler(BaseScheduler):
         self.pred_thres = 1.2
         self.ablation_relegate = os.environ.get("QOSERVE_RELEGATE", "1") == "1"
         self.ablation_cap = int(os.environ.get("QOSERVE_DYNAMIC_CAP", "2552"))
+        self.relegation_wait_limit = float(os.environ.get("QOSERVE_RELEGATION_WAIT_S", "inf"))
+        if self.relegation_wait_limit <= 0 or np.isnan(self.relegation_wait_limit):
+            raise ValueError("QOSERVE_RELEGATION_WAIT_S must be positive")
+        self.relegation_protection_enabled = (
+            self.ablation_relegate and np.isfinite(self.relegation_wait_limit)
+        )
         trace = os.environ.get("QOSERVE_SCHEDULE_TRACE")
         self.ablation_trace = open(trace, "w", buffering=1024 * 1024) if trace else None
         self.prev_call_time = -1
@@ -241,6 +247,21 @@ class DeadlineScheduler(BaseScheduler):
                 else:
                     seq.ttft_deadline = seq.tier_deadline - (seq.num_decode_tokens * self.execution_threshold_batched)
             heapq.heappush(self._prefill_queue, seq)
+
+        # A relegated request can re-enter service after the configured wait.
+        # Preserve its drop flag so that it cannot be relegated a second time.
+        protected_ids = []
+        if self.relegation_protection_enabled:
+            for seq in self._prefill_queue:
+                if (
+                    seq.relegated_at is not None
+                    and not seq.relegation_protected
+                    and now - seq.relegated_at >= self.relegation_wait_limit
+                ):
+                    seq.relegation_protected = True
+                    protected_ids.append(seq.seq_id)
+            if protected_ids:
+                heapq.heapify(self._prefill_queue)
         
         # First pass, add all decodes in the running queue
         min_slack = 1e18
@@ -316,6 +337,7 @@ class DeadlineScheduler(BaseScheduler):
                 # Eager Relegation: If we cannot finish the request within its deadline, we drop it and re-add to the prefill queue
                 if (seq.drop == 0) and (seq.mem_allocated == False) and ((now + service_time_required) > (seq.arrival_time + seq.ttft_deadline)):
                     seq.drop += 1
+                    seq.relegated_at = now
                     relegated_ids.append(seq.seq_id)
                     heapq.heappush(self._prefill_queue, seq)
                     continue
@@ -359,7 +381,7 @@ class DeadlineScheduler(BaseScheduler):
         else:
             self.running = running
         if self.ablation_trace and (
-            scheduled_decode_seq_list or scheduled_prefill_seq_list or relegated_ids
+            scheduled_decode_seq_list or scheduled_prefill_seq_list or relegated_ids or protected_ids
         ):
             self.ablation_trace.write(json.dumps({
                 "batch": self._iteration_id,
@@ -370,6 +392,7 @@ class DeadlineScheduler(BaseScheduler):
                 "decode": [seq.seq_id for seq in scheduled_decode_seq_list],
                 "prefill": [[seq.seq_id, size] for seq, size in scheduled_prefill_seq_list],
                 "relegated": relegated_ids,
+                "protected": protected_ids,
             }, separators=(",", ":")) + "\n")
         return SchedulerOutputs(
             id=self._iteration_id,
