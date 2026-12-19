@@ -1,3 +1,4 @@
+import os
 import logging
 from collections import defaultdict, deque
 
@@ -225,7 +226,8 @@ class DataSeries:
                 step=0,
             )
 
-        fig.write_image(f"{path}/{plot_name}.png")
+        if os.getenv("QOSERVE_SKIP_PNG") != "1":
+            fig.write_image(f"{path}/{plot_name}.png")
         self._save_df(df, path, plot_name)
 
     def plot_cdf(self, path: str, plot_name: str, y_axis_label: str = None) -> None:
@@ -266,7 +268,8 @@ class DataSeries:
                 step=0,
             )
 
-        fig.write_image(f"{path}/{plot_name}.png")
+        if os.getenv("QOSERVE_SKIP_PNG") != "1":
+            fig.write_image(f"{path}/{plot_name}.png")
         self._save_df(df, path, plot_name)
 
     def plot_histogram(self, path: str, plot_name: str) -> None:
@@ -305,4 +308,5 @@ class DataSeries:
                 step=0,
             )
 
-        fig.write_image(f"{path}/{plot_name}.png")
+        if os.getenv("QOSERVE_SKIP_PNG") != "1":
+            fig.write_image(f"{path}/{plot_name}.png")

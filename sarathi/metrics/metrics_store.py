@@ -714,7 +714,8 @@ class MetricsStore:
                 step=0,
             )
 
-        fig.write_image(f"{base_path}/{plot_name}.png")
+        if os.getenv("QOSERVE_SKIP_PNG") != "1":
+            fig.write_image(f"{base_path}/{plot_name}.png")
 
     def _store_request_outputs(self):
         if not self.config.enable_request_outputs:

@@ -1,3 +1,4 @@
+import os
 import logging
 
 import numpy as np
@@ -157,5 +158,6 @@ class CDFSketch:
                 step=0,
             )
 
-        fig.write_image(f"{path}/{plot_name}.png")
+        if os.getenv("QOSERVE_SKIP_PNG") != "1":
+            fig.write_image(f"{path}/{plot_name}.png")
         self._save_df(df, path, plot_name)

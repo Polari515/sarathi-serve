@@ -287,15 +287,22 @@ def _init_distributed_environment(
                 f"({torch_world_size} vs. {parallel_config.world_size})."
             )
     else:
+        # Orin local build lacks NCCL and libuv; this fallback is single-GPU only.
+        use_gloo = not torch.distributed.is_nccl_available()
+        if use_gloo and parallel_config.world_size != 1:
+            raise RuntimeError("Orin Gloo fallback is limited to one GPU")
+        if use_gloo:
+            distributed_init_method += ("&" if "?" in distributed_init_method else "?") + "use_libuv=0"
         torch.distributed.init_process_group(
-            backend="nccl",
+            backend="gloo" if use_gloo else "nccl",
             world_size=parallel_config.world_size,
             rank=rank,
             init_method=distributed_init_method,
         )
 
-    # A small all_reduce for warmup.
-    torch.distributed.all_reduce(torch.zeros(1).cuda())
+    # Gloo warmup uses CPU; NCCL warmup uses CUDA.
+    warmup_device = "cpu" if torch.distributed.get_backend() == "gloo" else "cuda"
+    torch.distributed.all_reduce(torch.zeros(1, device=warmup_device))
     initialize_model_parallel(
         parallel_config.tensor_parallel_size, parallel_config.pipeline_parallel_size
     )

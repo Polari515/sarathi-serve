@@ -151,7 +151,7 @@ class BenchmarkRunnerLauncher:
         self.config = config
         self.is_multi_replica = self.config.num_replicas > 1
 
-        ray.init(ignore_reinit_error=True)
+        ray.init(ignore_reinit_error=True, num_gpus=1)
 
         self._validate_cluster_resources()
         self.runners = self._create_runners()
