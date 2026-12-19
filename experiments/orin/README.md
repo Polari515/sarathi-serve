@@ -41,7 +41,9 @@ cd ~/ctl/QoServe_ORIN/deployments/experiment_001/source
 python -c 'import sarathi; print(sarathi.__file__)'
 ```
 
-新源码目录需要与环境兼容的 aarch64/CUDA 编译扩展。当前已有扩展位于 `~/ctl/QoServe_ORIN/source/sarathi/*.so`，复用前应确认 Python ABI、PyTorch、CUDA 和源码接口兼容。实际运行使用明确的模型、trace 和输出路径。导入检查不能替代一次小规模推理验证。
+新源码目录需要与环境兼容的 aarch64/CUDA 编译扩展。当前已有扩展位于 `~/ctl/QoServe_ORIN/source/sarathi/*.so`，复用前应确认 Python ABI、PyTorch、CUDA 和源码接口兼容。已经验证相同 C++/CUDA 源码的情况下，可在新源码的 `sarathi/` 目录内创建指向这些现成扩展的符号链接。更改扩展源码或环境后应重新构建并验证。
+
+当前环境可能把 Python 源码加载自新目录，却通过 editable 安装从 `~/ctl/Sarathi_ORIN/source-786d144` 加载扩展。检查时应同时打印 `sarathi.__file__` 和 `sarathi.activation_ops.__file__` 等扩展路径。实际运行使用明确的模型、trace 和输出路径。导入检查不能替代一次小规模推理验证。
 
 ## 实验记录与对照
 
@@ -50,3 +52,5 @@ python -c 'import sarathi; print(sarathi.__file__)'
 代码、可复用的脚本、配置和小型汇总可以提交到 GitHub。模型权重、完整 trace、环境、编译产物与大型原始日志留在本机或 Orin 的离线资源和部署目录。原始数据回传时保留路径和来源。实验得到的改动应先在本机整理成提交，再部署该提交以便结果可追溯。
 
 既往代码和结果来自无 Git 元数据的 Orin 源码副本。历史实验日志无法证明其当时运行的是后来创建的 Git 提交。恢复快照对应整理时比对到的源码内容，逐项实验还需保留原有启动脚本、开关和日志作为证据。
+
+既往实验位置见 [历史实验索引](历史实验索引.md)，新实验可使用 [实验记录模板](实验记录模板.md)。
