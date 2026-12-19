@@ -1,4 +1,6 @@
 import time
+import json
+import os
 from typing import Dict, List, Type
 from sarathi.config import (
     CacheConfig,
@@ -51,6 +53,10 @@ class DeadlineScheduler(BaseScheduler):
         self.max_time = 0
         self.min_time = 1e18
         self.pred_thres = 1.2
+        self.ablation_relegate = os.environ.get("QOSERVE_RELEGATE", "1") == "1"
+        self.ablation_cap = int(os.environ.get("QOSERVE_DYNAMIC_CAP", "2552"))
+        trace = os.environ.get("QOSERVE_SCHEDULE_TRACE")
+        self.ablation_trace = open(trace, "w", buffering=1024 * 1024) if trace else None
         self.prev_call_time = -1
         self.last_prefill_size = 0
 
@@ -293,17 +299,24 @@ class DeadlineScheduler(BaseScheduler):
             )
         self.last_prefill_size = 0
         self.prev_call_time = now
+        self.prefill_token_limit = min(
+            self.prefill_token_limit, max(0, self.ablation_cap - batch_num_decode_tokens)
+        )
+        relegated_ids = []
         while self._prefill_queue:
             seq = heapq.heappop(self._prefill_queue)
             remaining_prefill_tokens = seq.get_prompt_len() - seq.get_num_prompt_tokens_processed()
 
-            if self.scheduler_type == 'deadline' or self.scheduler_type == 'deadline_no_dynamic_chunking':
+            if self.ablation_relegate and self.scheduler_type in (
+                "deadline", "deadline_no_dynamic_chunking"
+            ):
                 # We use estimated prefill throughput to determine if we can finish the prefill within deadline
                 service_time_required = remaining_prefill_tokens / self.expected_prefill_throughput
 
                 # Eager Relegation: If we cannot finish the request within its deadline, we drop it and re-add to the prefill queue
                 if (seq.drop == 0) and (seq.mem_allocated == False) and ((now + service_time_required) > (seq.arrival_time + seq.ttft_deadline)):
                     seq.drop += 1
+                    relegated_ids.append(seq.seq_id)
                     heapq.heappush(self._prefill_queue, seq)
                     continue
 
@@ -345,6 +358,19 @@ class DeadlineScheduler(BaseScheduler):
             self.running.extend(running)
         else:
             self.running = running
+        if self.ablation_trace and (
+            scheduled_decode_seq_list or scheduled_prefill_seq_list or relegated_ids
+        ):
+            self.ablation_trace.write(json.dumps({
+                "batch": self._iteration_id,
+                "time": now,
+                "decode_slack": min_slack if scheduled_decode_seq_list else None,
+                "prefill_budget": self.prefill_token_limit,
+                "dynamic_estimate_s": estimated_chunk_latency,
+                "decode": [seq.seq_id for seq in scheduled_decode_seq_list],
+                "prefill": [[seq.seq_id, size] for seq, size in scheduled_prefill_seq_list],
+                "relegated": relegated_ids,
+            }, separators=(",", ":")) + "\n")
         return SchedulerOutputs(
             id=self._iteration_id,
             ignored_seq_ids=ignored_seq_ids,
